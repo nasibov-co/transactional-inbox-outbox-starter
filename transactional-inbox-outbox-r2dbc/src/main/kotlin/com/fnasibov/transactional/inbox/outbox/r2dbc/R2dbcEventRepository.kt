@@ -277,12 +277,17 @@ class R2dbcEventRepository(
     /**
      * Marks the event as successfully processed.
      *
-     * Updates the event status to `PROCESSED`
-     * and refreshes the `updated_at` timestamp.
+     * Updates the event status to `PROCESSED` and refreshes the `updated_at`
+     * timestamp. When the event type is configured with `delete-on-success`,
+     * the event row is deleted instead.
      *
      * @param event processed event
      */
     override suspend fun <E : Event> markAsProcessed(event: E) {
+        if (properties.processing.deleteOnSuccessFor(event.javaClass)) {
+            delete(event)
+            return
+        }
         val tableName = getTableName(event.javaClass)
         val sql =
             """
@@ -297,6 +302,16 @@ class R2dbcEventRepository(
             .sql(sql)
             .bind("status", EventStatus.PROCESSED.name)
             .bind("updatedAt", ZonedDateTime.now())
+            .bind("id", event.id)
+            .fetch()
+            .rowsUpdated()
+            .awaitSingle()
+    }
+
+    private suspend fun <E : Event> delete(event: E) {
+        val tableName = getTableName(event.javaClass)
+        template.databaseClient
+            .sql("DELETE FROM $tableName WHERE id = :id")
             .bind("id", event.id)
             .fetch()
             .rowsUpdated()

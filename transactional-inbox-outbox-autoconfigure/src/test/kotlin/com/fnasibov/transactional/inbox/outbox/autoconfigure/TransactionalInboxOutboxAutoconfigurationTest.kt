@@ -98,6 +98,25 @@ class TransactionalInboxOutboxAutoconfigurationTest {
     }
 
     @Test
+    fun `binds delete on success per event type and defaults to false`() {
+        contextRunner
+            .withPropertyValues(
+                "transactional.enabled=true",
+                "transactional.processing.event-types[0].event-type=BindingEvent",
+                "transactional.processing.event-types[0].delete-on-success=true",
+                "transactional.processing.event-types[1].event-type=QualifiedBindingEvent",
+                "transactional.processing.event-types[1].delete-on-success=false"
+            )
+            .run { context ->
+                val properties = context.getBean(TransactionalProperties::class.java)
+
+                assertTrue(properties.processing.deleteOnSuccessFor(BindingEvent::class.java))
+                assertFalse(properties.processing.deleteOnSuccessFor(QualifiedBindingEvent::class.java))
+                assertFalse(properties.processing.deleteOnSuccessFor(FallbackBindingEvent::class.java))
+            }
+    }
+
+    @Test
     fun `retryFor returns global retry when event type has no override`() {
         val defaultRetry = TransactionalProperties.Retry(
             maxAttempts = 3,

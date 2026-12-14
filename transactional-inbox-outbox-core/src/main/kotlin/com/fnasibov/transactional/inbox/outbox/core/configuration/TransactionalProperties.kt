@@ -119,6 +119,10 @@ data class TransactionalProperties(
             eventTypes.firstOrNull { it.matches(eventType) }?.concurrency
                 ?: concurrency
 
+        fun deleteOnSuccessFor(eventType: Class<out Event>): Boolean =
+            eventTypes.firstOrNull { it.matches(eventType) }?.deleteOnSuccess
+                ?: false
+
         fun retryFor(
             eventType: Class<out Event>,
             defaultRetry: Retry
@@ -155,7 +159,15 @@ data class TransactionalProperties(
          * Event type specific retry settings.
          */
         @field:Valid
-        var retry: EventTypeRetry? = null
+        var retry: EventTypeRetry? = null,
+
+        /**
+         * Deletes the event from the database after successful processing instead
+         * of marking it as processed.
+         *
+         * Default: false.
+         */
+        var deleteOnSuccess: Boolean = false
     ) {
 
         fun matches(type: Class<out Event>): Boolean =

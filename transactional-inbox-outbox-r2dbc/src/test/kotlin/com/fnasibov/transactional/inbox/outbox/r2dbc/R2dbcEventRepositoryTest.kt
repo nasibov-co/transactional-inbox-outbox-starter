@@ -116,6 +116,50 @@ class R2dbcEventRepositoryTest {
     }
 
     @Test
+    fun `markAsProcessed deletes event when delete on success is configured`() {
+        val bindings = mutableMapOf<String, Any?>()
+        val sql = slot<String>()
+        val repository = repositoryWithProperties(
+            properties = TransactionalProperties(
+                processing = TransactionalProperties.Processing(
+                    eventTypes = listOf(
+                        TransactionalProperties.EventTypeProcessing(
+                            eventType = DeleteOnSuccessEvent::class.java.simpleName,
+                            deleteOnSuccess = true
+                        )
+                    )
+                )
+            ),
+            bindings = bindings,
+            sql = sql
+        )
+        val event = DeleteOnSuccessEvent(id = UUID.randomUUID())
+
+        runBlocking { repository.markAsProcessed(event) }
+
+        assertEquals("DELETE FROM delete_on_success_events WHERE id = :id", sql.captured)
+        assertEquals(event.id, (bindings["id"] as Parameter).value)
+    }
+
+    @Test
+    fun `markAsProcessed keeps processed status by default`() {
+        val bindings = mutableMapOf<String, Any?>()
+        val sql = slot<String>()
+        val repository = repositoryWithProperties(
+            properties = TransactionalProperties(),
+            bindings = bindings,
+            sql = sql
+        )
+        val event = DeleteOnSuccessEvent(id = UUID.randomUUID())
+
+        runBlocking { repository.markAsProcessed(event) }
+
+        assertEquals(EventStatus.PROCESSED.name, bindings["status"])
+        assertEquals(event.id, (bindings["id"] as Parameter).value)
+        assertTrue(sql.captured.startsWith("UPDATE delete_on_success_events"))
+    }
+
+    @Test
     fun `fetchBatch groups a batch by BatchKey for annotated event models`() = runBlocking {
         val first = BatchKeyEvent(accountId = "account-a")
         val second = BatchKeyEvent(accountId = "account-b")
@@ -251,6 +295,11 @@ class R2dbcEventRepositoryTest {
         id = id,
         retryCount = retryCount
     )
+
+    @Table("delete_on_success_events")
+    private class DeleteOnSuccessEvent(
+        id: UUID
+    ) : BaseEvent(id = id)
 
     @Table("dead_letter_events")
     private class DeadLetterEvent(

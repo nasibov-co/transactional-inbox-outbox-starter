@@ -91,6 +91,54 @@ class JdbcEventRepositoryTest {
         }
 
     @Test
+    fun `markAsProcessed deletes event when delete on success is configured`() =
+        runBlocking {
+            val sql = slot<String>()
+            val parameters = slot<SqlParameterSource>()
+            val jdbc = mockk<NamedParameterJdbcOperations>()
+            every { jdbc.update(capture(sql), capture(parameters)) } returns 1
+            val repository =
+                repository(
+                    jdbc = jdbc,
+                    properties =
+                        TransactionalProperties(
+                            processing =
+                                TransactionalProperties.Processing(
+                                    eventTypes = listOf(
+                                        TransactionalProperties.EventTypeProcessing(
+                                            eventType = TestEvent::class.java.simpleName,
+                                            deleteOnSuccess = true,
+                                        ),
+                                    ),
+                                ),
+                        ),
+                )
+            val event = TestEvent(retryCount = 0)
+
+            repository.markAsProcessed(event)
+
+            assertEquals("DELETE FROM test_events WHERE id = :id", sql.captured)
+            assertEquals(event.id, parameters.captured.getValue("id"))
+        }
+
+    @Test
+    fun `markAsProcessed keeps processed status by default`() =
+        runBlocking {
+            val sql = slot<String>()
+            val parameters = slot<SqlParameterSource>()
+            val jdbc = mockk<NamedParameterJdbcOperations>()
+            every { jdbc.update(capture(sql), capture(parameters)) } returns 1
+            val repository = repository(jdbc = jdbc, properties = TransactionalProperties())
+            val event = TestEvent(retryCount = 0)
+
+            repository.markAsProcessed(event)
+
+            assertEquals(EventStatus.PROCESSED.name, parameters.captured.getValue("status"))
+            assertEquals(event.id, parameters.captured.getValue("id"))
+            assertTrue(sql.captured.startsWith("UPDATE test_events"))
+        }
+
+    @Test
     fun `fetchBatch groups a batch by BatchKey for annotated event models`() =
         runBlocking {
             val first = BatchKeyEvent(accountId = "account-a")

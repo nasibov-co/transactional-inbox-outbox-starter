@@ -273,6 +273,9 @@ transactional:
           max-delay: 10m
       - event-type: com.example.billing.InvoiceEvent
         concurrency: 8
+        # Delete the event row after successful processing instead of
+        # marking it as PROCESSED. Default: false.
+        delete-on-success: true
         retry:
           max-attempts: 5
 
@@ -301,6 +304,7 @@ Defaults:
 | `transactional.polling.processing-stale-timeout` | `5m` |
 | `transactional.processing.concurrency` | `5` |
 | `transactional.processing.event-types` | empty |
+| `transactional.processing.event-types[].delete-on-success` | `false` |
 | `transactional.processing.shutdown-timeout` | `30s` |
 | `transactional.retry.max-attempts` | `3` |
 | `transactional.retry.initial-delay` | `1s` |
@@ -308,6 +312,8 @@ Defaults:
 | `transactional.retry.max-delay` | `1m` |
 
 Event-specific retry fields under `transactional.processing.event-types[].retry` are optional. Any omitted field falls back to the matching global `transactional.retry.*` value.
+
+Event-specific success handling can be changed with `transactional.processing.event-types[].delete-on-success`. By default (`false`), a successfully processed event is kept in the database and marked as `PROCESSED`. When an event type sets `delete-on-success: true`, the built-in JDBC and R2DBC repositories delete the event row after successful processing instead of marking it. The setting is matched per event type — by simple or fully qualified event class name — not per handler bean, so it applies to every handler registered for that event type. Event types without a matching entry keep the default `PROCESSED` marking behavior.
 
 Duration properties support readable values such as `100ms`, `1s`, `30s`, and `1m`.
 

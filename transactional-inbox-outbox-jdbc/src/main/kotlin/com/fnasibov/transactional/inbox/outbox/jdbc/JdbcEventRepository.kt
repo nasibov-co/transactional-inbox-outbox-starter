@@ -179,7 +179,22 @@ class JdbcEventRepository(
         } ?: emptyList()
     }
 
-    override suspend fun <E : Event> markAsProcessed(event: E) = updateStatus(event, EventStatus.PROCESSED)
+    override suspend fun <E : Event> markAsProcessed(event: E) {
+        if (properties.processing.deleteOnSuccessFor(event.javaClass)) {
+            delete(event)
+        } else {
+            updateStatus(event, EventStatus.PROCESSED)
+        }
+    }
+
+    private suspend fun <E : Event> delete(event: E) {
+        runInterruptible(Dispatchers.IO) {
+            jdbc.update(
+                "DELETE FROM ${getTableName(event.javaClass)} WHERE id = :id",
+                MapSqlParameterSource().addValue("id", event.id),
+            )
+        }
+    }
 
     override suspend fun <E : Event> markAsDeadLetter(event: E) = updateStatus(event, EventStatus.DEAD_LETTER)
 
